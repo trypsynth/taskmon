@@ -16,6 +16,7 @@ pub fn build(b: *std.Build) void {
 		.link_libc = false,
 		.stack_protector = false,
 		.omit_frame_pointer = true,
+		.single_threaded = true,
 	});
 	// The .rc file #includes windows.h and commctrl.h for the resource
 	// compiler, so point that at Zig's bundled mingw-w64 headers. Nothing
@@ -48,6 +49,9 @@ pub fn build(b: *std.Build) void {
 	});
 	exe.subsystem = .windows;
 	exe.link_gc_sections = true;
+	// Nothing here needs compiler-rt, and on x64 the linker keeps about 45 KB of
+	// it. An undefined __chkstk means a function has over 4 KB of locals.
+	exe.bundle_compiler_rt = false;
 	b.installArtifact(exe);
 	if (b.findProgram(.{ .names = &.{"pandoc"} })) |pandoc| {
 		const doc_run = b.addSystemCommand(&.{ pandoc, "-s" });

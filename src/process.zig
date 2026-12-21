@@ -201,7 +201,7 @@ fn accumulateCounterArray(counter: win32.PDH_HCOUNTER, format: win32.DWORD, is_p
 
 fn refreshGpuStats() void {
 	if (!g_pdh_init_attempted) initGpuCounters();
-	g_gpu_stats = std.mem.zeroes(@TypeOf(g_gpu_stats));
+	@memset(std.mem.asBytes(&g_gpu_stats), 0);
 	if (!g_pdh_ready) return;
 	if (win32.PdhCollectQueryData(g_pdh_query) != 0) return;
 	accumulateCounterArray(g_pdh_util, win32.PDH_FMT_DOUBLE, true);
