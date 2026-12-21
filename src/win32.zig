@@ -525,6 +525,7 @@ pub const HRGN = ?*anyopaque;
 pub const WM_NULL: UINT = 0x0000;
 pub const WM_CREATE: UINT = 0x0001;
 pub const WM_DESTROY: UINT = 0x0002;
+pub const WM_ENDSESSION: UINT = 0x0016;
 pub const WM_SIZE: UINT = 0x0005;
 pub const WM_ACTIVATE: UINT = 0x0006;
 pub const WA_INACTIVE: WORD = 0;

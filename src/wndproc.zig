@@ -644,6 +644,18 @@ fn handleContextMenu(hwnd: win32.HWND, wp: win32.WPARAM, lp: win32.LPARAM) win32
 	return 0;
 }
 
+// Saves what is not written as it changes: the sort order and window placement.
+fn saveFinalState(hwnd: win32.HWND) void {
+	var wpl: win32.WINDOWPLACEMENT = std.mem.zeroes(win32.WINDOWPLACEMENT);
+	wpl.length = @sizeOf(win32.WINDOWPLACEMENT);
+	_ = win32.GetWindowPlacement(hwnd, &wpl);
+	state.prefs.window_left = wpl.rcNormalPosition.left;
+	state.prefs.window_top = wpl.rcNormalPosition.top;
+	state.prefs.window_width = wpl.rcNormalPosition.right - wpl.rcNormalPosition.left;
+	state.prefs.window_height = wpl.rcNormalPosition.bottom - wpl.rcNormalPosition.top;
+	settings.save(&state.prefs);
+}
+
 pub fn wndProc(hwnd: win32.HWND, msg: win32.UINT, wp: win32.WPARAM, lp: win32.LPARAM) callconv(.c) win32.LRESULT {
 	switch (msg) {
 		win32.WM_ACTIVATE => {
@@ -848,15 +860,13 @@ pub fn wndProc(hwnd: win32.HWND, msg: win32.UINT, wp: win32.WPARAM, lp: win32.LP
 			const br = theme.ctlColor(@ptrFromInt(@as(usize, @bitCast(wp))));
 			if (br != null) return @bitCast(@intFromPtr(br));
 		},
+		// Windows ends the process after this at logoff or shutdown, without WM_DESTROY.
+		win32.WM_ENDSESSION => {
+			if (wp != 0) saveFinalState(hwnd);
+			return 0;
+		},
 		win32.WM_DESTROY => {
-			var wpl: win32.WINDOWPLACEMENT = std.mem.zeroes(win32.WINDOWPLACEMENT);
-			wpl.length = @sizeOf(win32.WINDOWPLACEMENT);
-			_ = win32.GetWindowPlacement(hwnd, &wpl);
-			state.prefs.window_left = wpl.rcNormalPosition.left;
-			state.prefs.window_top = wpl.rcNormalPosition.top;
-			state.prefs.window_width = wpl.rcNormalPosition.right - wpl.rcNormalPosition.left;
-			state.prefs.window_height = wpl.rcNormalPosition.bottom - wpl.rcNormalPosition.top;
-			settings.save(&state.prefs);
+			saveFinalState(hwnd);
 			_ = win32.UnregisterHotKey(hwnd, ID_HOTKEY_TOGGLE);
 			_ = win32.KillTimer(hwnd, ID_REFRESH_TIMER);
 			_ = win32.KillTimer(hwnd, ID_TRAY_TIMER);
