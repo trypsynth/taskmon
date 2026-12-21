@@ -86,6 +86,8 @@ fn confirmEnd(hwnd: win32.HWND, name: [*:0]const u16, pid: win32.DWORD, tree: bo
 	var message: [512:0]u16 = std.mem.zeroes([512:0]u16);
 	const scope: win32.LPCWSTR = if (tree) L(" and all its descendant processes") else L("");
 	wfmt.format(&message, 512, "End \"%s\" (PID %u)%s?\n\nUnsaved data may be lost.", .{ if (name[0] != 0) name else L("this process"), pid, scope });
+	state.refresh_paused = true;
+	defer state.refresh_paused = false;
 	const title: win32.LPCWSTR = if (tree) L("Confirm End Process Tree") else L("Confirm End Task");
 	return win32.MessageBoxW(hwnd, &message, title, win32.MB_ICONQUESTION | win32.MB_YESNO | win32.MB_DEFBUTTON2) == win32.IDYES;
 }
@@ -767,7 +769,7 @@ pub fn wndProc(hwnd: win32.HWND, msg: win32.UINT, wp: win32.WPARAM, lp: win32.LP
 				return 0;
 			}
 			if (wp == ID_REFRESH_TIMER) {
-				refreshActiveTab();
+				if (!state.refresh_paused) refreshActiveTab();
 				return 0;
 			}
 			if (wp == ID_TRAY_TIMER) {

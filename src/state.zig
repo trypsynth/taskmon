@@ -32,6 +32,10 @@ pub var svc_sort_count: i32 = 0;
 pub var svc_field: services.SortField = .name;
 pub var svc_desc: bool = false;
 pub var active_tab: i32 = 0;
+/// Set while a confirmation or context menu is open. Both run their own message
+/// loop, so an auto-refresh would otherwise rebuild the view and change what is
+/// selected underneath them.
+pub var refresh_paused: bool = false;
 
 pub var prefs: settings.Prefs = undefined;
 pub var snapshots: [pt.SNAPSHOT_CAPACITY]pt.SnapshotEntry = std.mem.zeroes([pt.SNAPSHOT_CAPACITY]pt.SnapshotEntry);
