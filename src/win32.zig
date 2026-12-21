@@ -687,6 +687,9 @@ pub extern "shell32" fn SHOpenFolderAndSelectItems(pidlFolder: PIDLIST_ABSOLUTE,
 pub extern "shell32" fn ShellExecuteW(hwnd: HWND, lpOperation: ?LPCWSTR, lpFile: ?LPCWSTR, lpParameters: ?LPCWSTR, lpDirectory: ?LPCWSTR, nShowCmd: c_int) callconv(.c) HINSTANCE;
 pub extern "kernel32" fn CreateMutexW(lpMutexAttributes: ?*anyopaque, bInitialOwner: BOOL, lpName: ?LPCWSTR) callconv(.c) HANDLE;
 pub extern "kernel32" fn GetLastError() callconv(.c) DWORD;
+pub extern "kernel32" fn SetLastError(dwErrCode: DWORD) callconv(.c) void;
+pub extern "kernel32" fn GetProcessTimes(hProcess: HANDLE, lpCreationTime: *FILETIME, lpExitTime: *FILETIME, lpKernelTime: *FILETIME, lpUserTime: *FILETIME) callconv(.c) BOOL;
+pub const ERROR_INVALID_PARAMETER: DWORD = 87;
 pub const ERROR_ALREADY_EXISTS: DWORD = 183;
 
 pub extern "ole32" fn CoInitializeEx(pvReserved: ?*anyopaque, dwCoInit: DWORD) callconv(.c) c_long;

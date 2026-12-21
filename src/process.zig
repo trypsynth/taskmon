@@ -2,6 +2,7 @@ const std = @import("std");
 const win32 = @import("win32.zig");
 const pt = @import("process_types.zig");
 const settings = @import("settings.zig");
+const app_state = @import("state.zig");
 const wfmt = @import("wfmt.zig");
 const win32heap = @import("win32heap.zig");
 const L = std.unicode.utf8ToUtf16LeStringLiteral;
@@ -1071,8 +1072,25 @@ pub fn getProcessPath(pid: win32.DWORD, path: [*:0]u16, size_in: win32.DWORD) vo
 	_ = win32.CloseHandle(h);
 }
 
+// Opens the process the last refresh listed under this PID. The list can be
+// arbitrarily old when auto-refresh is off, and Windows recycles PIDs, so the
+// start time has to match too before anything is done to it. Fails the way
+// OpenProcess does for a PID that no longer exists.
+fn openListed(pid: win32.DWORD, access: win32.DWORD) win32.HANDLE {
+	const h = win32.OpenProcess(access | win32.PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+	if (h == null) return null;
+	const listed = findSnapshot(&app_state.snapshots, pid) orelse return h;
+	var created: win32.FILETIME = undefined;
+	var unused: [3]win32.FILETIME = undefined;
+	if (win32.GetProcessTimes(h, &created, &unused[0], &unused[1], &unused[2]) != 0 and
+		((@as(u64, created.dwHighDateTime) << 32) | created.dwLowDateTime) == listed.start_time) return h;
+	_ = win32.CloseHandle(h);
+	win32.SetLastError(win32.ERROR_INVALID_PARAMETER);
+	return null;
+}
+
 pub fn terminateProcess(pid: win32.DWORD) bool {
-	const h = win32.OpenProcess(win32.PROCESS_TERMINATE, 0, pid);
+	const h = openListed(pid, win32.PROCESS_TERMINATE);
 	if (h == null) return false;
 	const success = win32.TerminateProcess(h, 1) != 0;
 	_ = win32.CloseHandle(h);
@@ -1093,7 +1111,7 @@ pub fn suspendProcess(pid: win32.DWORD) bool {
 		g_nt_suspend_fn = asFn(FnNtProc, win32.GetProcAddress(win32.GetModuleHandleW(L("ntdll.dll")), "NtSuspendProcess"));
 	}
 	const fn_ptr = g_nt_suspend_fn orelse return false;
-	const h = win32.OpenProcess(win32.PROCESS_SUSPEND_RESUME, 0, pid);
+	const h = openListed(pid, win32.PROCESS_SUSPEND_RESUME);
 	if (h == null) return false;
 	const ok = fn_ptr(h) >= 0;
 	_ = win32.CloseHandle(h);
@@ -1111,7 +1129,7 @@ pub fn resumeProcess(pid: win32.DWORD) bool {
 		g_nt_resume_fn = asFn(FnNtProc, win32.GetProcAddress(win32.GetModuleHandleW(L("ntdll.dll")), "NtResumeProcess"));
 	}
 	const fn_ptr = g_nt_resume_fn orelse return false;
-	const h = win32.OpenProcess(win32.PROCESS_SUSPEND_RESUME, 0, pid);
+	const h = openListed(pid, win32.PROCESS_SUSPEND_RESUME);
 	if (h == null) return false;
 	const ok = fn_ptr(h) >= 0;
 	_ = win32.CloseHandle(h);
@@ -1128,7 +1146,7 @@ pub fn resumeProcess(pid: win32.DWORD) bool {
 }
 
 pub fn setProcessPriority(pid: win32.DWORD, priority_class: win32.DWORD) bool {
-	const h = win32.OpenProcess(win32.PROCESS_SET_INFORMATION, 0, pid);
+	const h = openListed(pid, win32.PROCESS_SET_INFORMATION);
 	if (h == null) return false;
 	const success = win32.SetPriorityClass(h, priority_class) != 0;
 	_ = win32.CloseHandle(h);
