@@ -331,6 +331,9 @@ pub extern "user32" fn SendDlgItemMessageW(hDlg: HWND, nIDDlgItem: c_int, Msg: U
 pub extern "user32" fn EnableWindow(hWnd: HWND, bEnable: BOOL) callconv(.c) BOOL;
 pub extern "user32" fn GetWindowTextLengthW(hWnd: HWND) callconv(.c) c_int;
 pub extern "user32" fn SetWindowTextW(hWnd: HWND, lpString: LPCWSTR) callconv(.c) BOOL;
+pub extern "user32" fn RegisterWindowMessageW(lpString: LPCWSTR) callconv(.c) UINT;
+pub const MSGFLT_ALLOW: DWORD = 1;
+pub extern "user32" fn ChangeWindowMessageFilterEx(hwnd: HWND, message: UINT, action: DWORD, pChangeFilterStruct: ?*anyopaque) callconv(.c) BOOL;
 pub extern "user32" fn DestroyWindow(hWnd: HWND) callconv(.c) BOOL;
 pub extern "user32" fn PostMessageW(hWnd: HWND, Msg: UINT, wParam: WPARAM, lParam: LPARAM) callconv(.c) BOOL;
 pub extern "user32" fn GetDlgCtrlID(hWnd: HWND) callconv(.c) c_int;

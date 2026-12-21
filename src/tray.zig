@@ -12,6 +12,12 @@ pub fn add(hwnd: win32.HWND, callback_msg: win32.UINT, app_name: [*:0]const u16)
 	s_hwnd = hwnd;
 	s_msg = callback_msg;
 	_ = win32.lstrcpyW(@ptrCast(&s_name), app_name);
+	show();
+}
+
+/// Puts the icon in the notification area: once at startup, and again each time
+/// Explorer restarts, since a new taskbar begins without it.
+pub fn show() void {
 	var nid: win32.NOTIFYICONDATAW = std.mem.zeroes(win32.NOTIFYICONDATAW);
 	nid.cbSize = @sizeOf(win32.NOTIFYICONDATAW);
 	nid.hWnd = s_hwnd;

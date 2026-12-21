@@ -54,6 +54,9 @@ pub const CLASS_NAME = L("TaskmonWndClass").*;
 pub const WINDOW_TITLE = L("Taskmon").*;
 
 var last_focus: win32.HWND = null;
+// Broadcast by Explorer whenever it creates a taskbar. Registered at runtime, so
+// it cannot be a switch case in wndProc.
+var taskbar_created: win32.UINT = 0;
 
 fn setRefreshInterval(hwnd: win32.HWND, ms_in: win32.UINT) void {
 	var ms = ms_in;
@@ -678,6 +681,10 @@ pub fn wndProc(hwnd: win32.HWND, msg: win32.UINT, wp: win32.WPARAM, lp: win32.LP
 			showProcessView();
 			setTabOrder();
 			createMenuBar(hwnd);
+			// Explorer runs unelevated, so without the filter change this message would
+			// never reach Taskmon after Restart as administrator.
+			taskbar_created = win32.RegisterWindowMessageW(L("TaskbarCreated"));
+			_ = win32.ChangeWindowMessageFilterEx(hwnd, taskbar_created, win32.MSGFLT_ALLOW, null);
 			tray.add(hwnd, state.WM_TRAYICON, &WINDOW_TITLE);
 			if (state.prefs.always_on_top)
 				_ = win32.SetWindowPos(hwnd, win32.HWND_TOPMOST, 0, 0, 0, 0, win32.SWP_NOMOVE | win32.SWP_NOSIZE | win32.SWP_NOACTIVATE);
@@ -859,6 +866,11 @@ pub fn wndProc(hwnd: win32.HWND, msg: win32.UINT, wp: win32.WPARAM, lp: win32.LP
 			return 0;
 		},
 		else => {},
+	}
+	if (taskbar_created != 0 and msg == taskbar_created) {
+		tray.show();
+		tray.updateTip(&state.prefs.tray_tip);
+		return 0;
 	}
 	return win32.DefWindowProcW(hwnd, msg, wp, lp);
 }
