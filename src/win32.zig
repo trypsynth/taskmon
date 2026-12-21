@@ -449,9 +449,13 @@ pub const LVM_ENSUREVISIBLE: UINT = LVM_FIRST + 19;
 pub const LVM_GETITEMTEXTW: UINT = LVM_FIRST + 115;
 
 pub extern "shlwapi" fn StrFormatByteSizeW(qwSize: i64, pszBuf: [*:0]u16, cchBuf: UINT) callconv(.c) ?[*:0]u16;
-pub extern "kernel32" fn FileTimeToLocalFileTime(lpFileTime: *const FILETIME, lpLocalFileTime: *FILETIME) callconv(.c) BOOL;
 pub extern "kernel32" fn FileTimeToSystemTime(lpFileTime: *const FILETIME, lpSystemTime: *SYSTEMTIME) callconv(.c) BOOL;
+pub extern "kernel32" fn SystemTimeToTzSpecificLocalTime(lpTimeZoneInformation: ?*const anyopaque, lpUniversalTime: *const SYSTEMTIME, lpLocalTime: *SYSTEMTIME) callconv(.c) BOOL;
 pub extern "kernel32" fn GetLocalTime(lpSystemTime: *SYSTEMTIME) callconv(.c) void;
+pub const TIME_NOSECONDS: DWORD = 0x2;
+pub const DATE_SHORTDATE: DWORD = 0x1;
+pub extern "kernel32" fn GetTimeFormatEx(lpLocaleName: ?LPCWSTR, dwFlags: DWORD, lpTime: *const SYSTEMTIME, lpFormat: ?LPCWSTR, lpTimeStr: [*]u16, cchTime: c_int) callconv(.c) c_int;
+pub extern "kernel32" fn GetDateFormatEx(lpLocaleName: ?LPCWSTR, dwFlags: DWORD, lpDate: *const SYSTEMTIME, lpFormat: ?LPCWSTR, lpDateStr: [*]u16, cchDate: c_int, lpCalendar: ?LPCWSTR) callconv(.c) c_int;
 pub extern "kernel32" fn lstrcatW(lpString1: [*:0]u16, lpString2: LPCWSTR) callconv(.c) ?[*:0]u16;
 pub extern "kernel32" fn lstrlenW(lpString: LPCWSTR) callconv(.c) c_int;
 pub extern "kernel32" fn HeapReAlloc(hHeap: HANDLE, dwFlags: DWORD, lpMem: ?*anyopaque, dwBytes: usize) callconv(.c) ?*anyopaque;

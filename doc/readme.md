@@ -82,7 +82,7 @@ All columns are optional except Name, which is always shown. Enable the ones you
 * Memory: The process's current physical working set (RAM) usage.
 * Threads: The number of threads currently running within the process.
 * Handles: The number of open kernel object handles, such as files and registry keys, held by the process.
-* Started: The date and time the process was launched.
+* Started: The time the process was launched, followed by the date if that was before today, in the formats set in Windows.
 * Priority: The process's CPU scheduling priority class.
 * Disk I/O: The combined rate of disk read, write, and other I/O activity.
 * Private Bytes: The amount of memory committed exclusively to the process.

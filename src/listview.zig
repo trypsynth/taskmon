@@ -83,6 +83,26 @@ fn formatCycleRate(rate: f64, buf: [*:0]u16, len: i32) void {
 	}
 }
 
+// The time, then the date unless it was today, in the user's own Windows formats
+// (a null locale name). The conversion goes through SYSTEMTIME because
+// FileTimeToLocalFileTime applies today's daylight saving offset to every date.
+fn formatStartTime(ticks: pt.ULONGLONG, buf: [*:0]u16, len: i32) void {
+	buf[0] = 0;
+	if (ticks == 0) return;
+	const ft = win32.FILETIME{ .dwLowDateTime = @truncate(ticks), .dwHighDateTime = @truncate(ticks >> 32) };
+	var utc: win32.SYSTEMTIME = undefined;
+	var st: win32.SYSTEMTIME = undefined;
+	if (win32.FileTimeToSystemTime(&ft, &utc) == 0 or win32.SystemTimeToTzSpecificLocalTime(null, &utc, &st) == 0) return;
+	var now: win32.SYSTEMTIME = undefined;
+	win32.GetLocalTime(&now);
+	const today = st.wYear == now.wYear and st.wMonth == now.wMonth and st.wDay == now.wDay;
+	// The returned length counts the terminator, which becomes the separator.
+	const n = win32.GetTimeFormatEx(null, if (today) 0 else win32.TIME_NOSECONDS, &st, null, buf, len);
+	if (n <= 0 or today) return;
+	const end: usize = @intCast(n);
+	if (win32.GetDateFormatEx(null, win32.DATE_SHORTDATE, &st, null, buf + end, len - n, null) != 0) buf[end - 1] = ' ';
+}
+
 fn formatPercent(value: f64, buf: [*:0]u16, len: i32) void {
 	const v = wfmt.fixed2(value);
 	wfmt.format(buf, len, "%d.%02d", .{ v.whole, v.frac });
@@ -119,27 +139,7 @@ fn formatColumn(e: *const pt.ProcessEntry, cid: i32, buf: [*:0]u16, len: i32) vo
 			};
 			_ = win32.lstrcpynW(buf, label, len);
 		},
-		.starttime => {
-			if (e.start_time == 0) {
-				buf[0] = 0;
-				return;
-			}
-			var ft: win32.FILETIME = undefined;
-			ft.dwLowDateTime = @truncate(e.start_time);
-			ft.dwHighDateTime = @truncate(e.start_time >> 32);
-			var lft: win32.FILETIME = undefined;
-			_ = win32.FileTimeToLocalFileTime(&ft, &lft);
-			var st: win32.SYSTEMTIME = undefined;
-			var now: win32.SYSTEMTIME = undefined;
-			_ = win32.FileTimeToSystemTime(&lft, &st);
-			win32.GetLocalTime(&now);
-			if (st.wYear == now.wYear and st.wMonth == now.wMonth and st.wDay == now.wDay)
-				wfmt.format(buf, len, "%02d:%02d:%02d", .{ st.wHour, st.wMinute, st.wSecond })
-			else if (st.wYear == now.wYear)
-				wfmt.format(buf, len, "%02d/%02d %02d:%02d", .{ st.wMonth, st.wDay, st.wHour, st.wMinute })
-			else
-				wfmt.format(buf, len, "%02d/%02d/%04d %02d:%02d", .{ st.wMonth, st.wDay, st.wYear, st.wHour, st.wMinute });
-		},
+		.starttime => formatStartTime(e.start_time, buf, len),
 		.disk_io => formatByteRate(e.disk_io_rate, buf, len),
 		.private_bytes => _ = win32.StrFormatByteSizeW(@intCast(e.private_bytes), buf, @intCast(len)),
 		.page_faults => {

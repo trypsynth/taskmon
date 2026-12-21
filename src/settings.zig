@@ -103,7 +103,7 @@ pub const COLUMNS: [COL_COUNT]ColumnDef = columns: {
 		.{ .label = L("Memory"), .width = 120, .field = .memory, .default_visible = true },
 		.{ .label = L("Threads"), .width = 70, .field = .threads },
 		.{ .label = L("Handles"), .width = 70, .field = .handles },
-		.{ .label = L("Started"), .width = 100, .field = .starttime },
+		.{ .label = L("Started"), .width = 150, .field = .starttime },
 		.{ .label = L("Priority"), .width = 100, .field = .priority },
 		.{ .label = L("Disk I/O"), .width = 100, .field = .disk_io },
 		.{ .label = L("Private Bytes"), .width = 120, .field = .private_bytes },
