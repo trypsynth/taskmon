@@ -90,6 +90,7 @@ pub const ProcessEntry = extern struct {
 };
 
 pub const CpuSnapshot = extern struct {
+	start_time: ULONGLONG,
 	process_time: ULONGLONG,
 	system_time: ULONGLONG,
 	io_bytes: ULONGLONG,

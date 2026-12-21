@@ -970,6 +970,7 @@ pub fn snapshotProcesses(snapshots: [*]pt.SnapshotEntry, out_count: *i32, field:
 		e.io_other_ops = @bitCast(spi.OtherOperationCount);
 		e.total_io_bytes = io_bytes;
 		const current_snap = pt.CpuSnapshot{
+			.start_time = e.start_time,
 			.process_time = proc_time,
 			.system_time = sys_time,
 			.io_bytes = io_bytes,
@@ -986,7 +987,11 @@ pub fn snapshotProcesses(snapshots: [*]pt.SnapshotEntry, out_count: *i32, field:
 			.tick_ms = tick_ms,
 		};
 		updateSnapshot(snapshots, pid, current_snap);
-		if (findSnapshot(old_snaps, pid)) |prev| {
+		// A recycled PID's previous sample belongs to some other process, so there is
+		// nothing to difference against until the next refresh.
+		const sampled = findSnapshot(old_snaps, pid);
+		if (sampled != null and sampled.?.start_time == e.start_time) {
+			const prev = sampled.?;
 			e.private_bytes_delta = @as(i64, @intCast(e.private_bytes)) - @as(i64, @intCast(prev.private_bytes));
 			e.working_set_delta = @as(i64, @intCast(e.working_set)) - @as(i64, @intCast(prev.working_set));
 			e.handle_delta = @as(i32, @intCast(e.handles)) - @as(i32, @intCast(prev.handles));
