@@ -158,6 +158,15 @@ fn handleServiceCommand(hwnd: win32.HWND, id: i32) void {
 	services.doRefresh();
 }
 
+// The chosen command is posted before TrackPopupMenu returns, and posted messages
+// come ahead of WM_TIMER, so it still runs against the selection the menu opened on.
+fn trackMenu(hwnd: win32.HWND, menu: win32.HMENU, point: win32.POINT) void {
+	state.refresh_paused = true;
+	defer state.refresh_paused = false;
+	_ = win32.TrackPopupMenu(menu, win32.TPM_RIGHTBUTTON, point.x, point.y, 0, hwnd, null);
+	_ = win32.DestroyMenu(menu);
+}
+
 fn showServiceMenu(hwnd: win32.HWND, point: win32.POINT) win32.LRESULT {
 	var name: [services.NAME_LEN:0]u16 = std.mem.zeroes([services.NAME_LEN:0]u16);
 	services.getSelectedName(&name);
@@ -170,8 +179,7 @@ fn showServiceMenu(hwnd: win32.HWND, point: win32.POINT) win32.LRESULT {
 	_ = win32.AppendMenuW(menu, win32.MF_STRING, resource.ID_CTX_SVC_RESTART, L("&Restart"));
 	_ = win32.AppendMenuW(menu, win32.MF_SEPARATOR, 0, null);
 	_ = win32.AppendMenuW(menu, win32.MF_STRING | (if (services.getSelectedPid() != 0) 0 else win32.MF_GRAYED), resource.ID_CTX_SVC_GOTO, L("&Go to process"));
-	_ = win32.TrackPopupMenu(menu, win32.TPM_RIGHTBUTTON, point.x, point.y, 0, hwnd, null);
-	_ = win32.DestroyMenu(menu);
+	trackMenu(hwnd, menu, point);
 	return 0;
 }
 
@@ -342,8 +350,7 @@ fn showProcessContextMenu(hwnd: win32.HWND, pid: win32.DWORD, point: win32.POINT
 	if (include_end_tree) _ = win32.AppendMenuW(menu, win32.MF_STRING, resource.ID_CTX_END_PROCESS_TREE, L("End process &tree"));
 	const pri_menu = buildPriorityMenu(pid);
 	_ = win32.AppendMenuW(menu, win32.MF_POPUP, @intFromPtr(pri_menu), L("&Priority"));
-	_ = win32.TrackPopupMenu(menu, win32.TPM_RIGHTBUTTON, point.x, point.y, 0, hwnd, null);
-	_ = win32.DestroyMenu(menu);
+	trackMenu(hwnd, menu, point);
 }
 
 fn handleCommand(hwnd: win32.HWND, wp: win32.WPARAM) win32.LRESULT {
