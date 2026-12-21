@@ -1077,6 +1077,11 @@ pub fn getProcessPath(pid: win32.DWORD, path: [*:0]u16, size_in: win32.DWORD) vo
 // start time has to match too before anything is done to it. Fails the way
 // OpenProcess does for a PID that no longer exists.
 fn openListed(pid: win32.DWORD, access: win32.DWORD) win32.HANDLE {
+	// OpenProcess calls the idle process's PID invalid too, but it has not exited.
+	if (pid == 0) {
+		win32.SetLastError(win32.ERROR_ACCESS_DENIED);
+		return null;
+	}
 	const h = win32.OpenProcess(access | win32.PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
 	if (h == null) return null;
 	const listed = findSnapshot(&app_state.snapshots, pid) orelse return h;
@@ -1089,12 +1094,12 @@ fn openListed(pid: win32.DWORD, access: win32.DWORD) win32.HANDLE {
 	return null;
 }
 
-pub fn terminateProcess(pid: win32.DWORD) bool {
+// The actions below return the Win32 error, or 0 on success.
+pub fn terminateProcess(pid: win32.DWORD) win32.DWORD {
 	const h = openListed(pid, win32.PROCESS_TERMINATE);
-	if (h == null) return false;
-	const success = win32.TerminateProcess(h, 1) != 0;
-	_ = win32.CloseHandle(h);
-	return success;
+	if (h == null) return win32.GetLastError();
+	defer _ = win32.CloseHandle(h);
+	return if (win32.TerminateProcess(h, 1) != 0) 0 else win32.GetLastError();
 }
 
 pub fn isProcessSuspended(pid: win32.DWORD) bool {
@@ -1106,34 +1111,20 @@ pub fn isProcessSuspended(pid: win32.DWORD) bool {
 
 var g_nt_suspend_fn: ?FnNtProc = null;
 
-pub fn suspendProcess(pid: win32.DWORD) bool {
-	if (g_nt_suspend_fn == null) {
-		g_nt_suspend_fn = asFn(FnNtProc, win32.GetProcAddress(win32.GetModuleHandleW(L("ntdll.dll")), "NtSuspendProcess"));
-	}
-	const fn_ptr = g_nt_suspend_fn orelse return false;
-	const h = openListed(pid, win32.PROCESS_SUSPEND_RESUME);
-	if (h == null) return false;
-	const ok = fn_ptr(h) >= 0;
-	_ = win32.CloseHandle(h);
-	if (ok and g_suspended_count < pt.SNAPSHOT_CAPACITY) {
+pub fn suspendProcess(pid: win32.DWORD) win32.DWORD {
+	const err = callNtProc(&g_nt_suspend_fn, "NtSuspendProcess", pid);
+	if (err == 0 and g_suspended_count < pt.SNAPSHOT_CAPACITY) {
 		g_suspended_pids[@intCast(g_suspended_count)] = pid;
 		g_suspended_count += 1;
 	}
-	return ok;
+	return err;
 }
 
 var g_nt_resume_fn: ?FnNtProc = null;
 
-pub fn resumeProcess(pid: win32.DWORD) bool {
-	if (g_nt_resume_fn == null) {
-		g_nt_resume_fn = asFn(FnNtProc, win32.GetProcAddress(win32.GetModuleHandleW(L("ntdll.dll")), "NtResumeProcess"));
-	}
-	const fn_ptr = g_nt_resume_fn orelse return false;
-	const h = openListed(pid, win32.PROCESS_SUSPEND_RESUME);
-	if (h == null) return false;
-	const ok = fn_ptr(h) >= 0;
-	_ = win32.CloseHandle(h);
-	if (ok) {
+pub fn resumeProcess(pid: win32.DWORD) win32.DWORD {
+	const err = callNtProc(&g_nt_resume_fn, "NtResumeProcess", pid);
+	if (err == 0) {
 		for (0..@intCast(g_suspended_count)) |i| {
 			if (g_suspended_pids[i] == pid) {
 				g_suspended_count -= 1;
@@ -1142,13 +1133,22 @@ pub fn resumeProcess(pid: win32.DWORD) bool {
 			}
 		}
 	}
-	return ok;
+	return err;
 }
 
-pub fn setProcessPriority(pid: win32.DWORD, priority_class: win32.DWORD) bool {
+fn callNtProc(cached: *?FnNtProc, name: [*:0]const u8, pid: win32.DWORD) win32.DWORD {
+	if (cached.* == null) cached.* = asFn(FnNtProc, win32.GetProcAddress(win32.GetModuleHandleW(L("ntdll.dll")), name));
+	const fn_ptr = cached.* orelse return win32.GetLastError();
+	const h = openListed(pid, win32.PROCESS_SUSPEND_RESUME);
+	if (h == null) return win32.GetLastError();
+	defer _ = win32.CloseHandle(h);
+	const status = fn_ptr(h);
+	return if (status >= 0) 0 else win32.RtlNtStatusToDosError(status);
+}
+
+pub fn setProcessPriority(pid: win32.DWORD, priority_class: win32.DWORD) win32.DWORD {
 	const h = openListed(pid, win32.PROCESS_SET_INFORMATION);
-	if (h == null) return false;
-	const success = win32.SetPriorityClass(h, priority_class) != 0;
-	_ = win32.CloseHandle(h);
-	return success;
+	if (h == null) return win32.GetLastError();
+	defer _ = win32.CloseHandle(h);
+	return if (win32.SetPriorityClass(h, priority_class) != 0) 0 else win32.GetLastError();
 }

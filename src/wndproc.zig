@@ -92,6 +92,21 @@ fn confirmEnd(hwnd: win32.HWND, name: [*:0]const u16, pid: win32.DWORD, tree: bo
 	return win32.MessageBoxW(hwnd, &message, title, win32.MB_ICONQUESTION | win32.MB_YESNO | win32.MB_DEFBUTTON2) == win32.IDYES;
 }
 
+fn reportFailure(hwnd: win32.HWND, err: win32.DWORD, what: win32.LPCWSTR) void {
+	if (err == 0) return;
+	const why: win32.LPCWSTR = switch (err) {
+		win32.ERROR_ACCESS_DENIED => if (isElevated())
+			L("Access denied. Windows protects some processes even from administrators.")
+		else
+			L("Access denied. Use File > Restart as administrator, then try again."),
+		win32.ERROR_INVALID_PARAMETER => L("The process has already exited."),
+		else => L("Windows could not complete the request."),
+	};
+	var message: [256:0]u16 = std.mem.zeroes([256:0]u16);
+	wfmt.format(&message, 256, "%s\n\n%s", .{ what, why });
+	_ = win32.MessageBoxW(hwnd, &message, &WINDOW_TITLE, win32.MB_ICONERROR);
+}
+
 fn openItemLocation(path: [*:0]const u16) bool {
 	var folder: [win32.MAX_PATH:0]u16 = std.mem.zeroes([win32.MAX_PATH:0]u16);
 	_ = win32.lstrcpyW(&folder, path);
@@ -317,9 +332,11 @@ fn sortByColumn(cid: usize) void {
 	// transient UI interaction in this file.
 }
 
-fn getSelectedPid() win32.DWORD {
-	if (state.prefs.tree_mode) return treeview.getSelectedPid();
-	return listview.getItemPid(listview.getSelectedIndex());
+// Null when nothing is selected, which PID 0 cannot stand for: that is the idle process.
+fn getSelectedPid() ?win32.DWORD {
+	if (state.prefs.tree_mode) return if (treeview.getSelection() != null) treeview.getSelectedPid() else null;
+	const index = listview.getSelectedIndex();
+	return if (index >= 0) listview.getItemPid(index) else null;
 }
 
 fn buildPriorityMenu(pid: win32.DWORD) win32.HMENU {
@@ -368,10 +385,11 @@ fn handleCommand(hwnd: win32.HWND, wp: win32.WPARAM) win32.LRESULT {
 		return 0;
 	}
 	if (id == ID_CTX_SUSPEND or id == ID_CTX_RESUME) {
-		const pid = getSelectedPid();
-		if (pid != 0) {
-			if (id == ID_CTX_SUSPEND) _ = process.suspendProcess(pid) else _ = process.resumeProcess(pid);
+		if (getSelectedPid()) |pid| {
+			const suspending = id == ID_CTX_SUSPEND;
+			const err = if (suspending) process.suspendProcess(pid) else process.resumeProcess(pid);
 			listview.doRefresh();
+			reportFailure(hwnd, err, if (suspending) L("The process could not be suspended.") else L("The process could not be resumed."));
 		}
 		return 0;
 	}
@@ -381,15 +399,16 @@ fn handleCommand(hwnd: win32.HWND, wp: win32.WPARAM) win32.LRESULT {
 			var name: [260:0]u16 = std.mem.zeroes([260:0]u16);
 			treeview.getSelectedName(&name, 260);
 			const pid = treeview.getSelectedPid();
-			if (pid != 0) {
+			if (treeview.getSelection() != null) {
 				if (id == ID_CTX_OPEN_LOCATION) {
 					var path: [win32.MAX_PATH:0]u16 = std.mem.zeroes([win32.MAX_PATH:0]u16);
 					process.getProcessPath(pid, &path, @intCast(win32.MAX_PATH));
 					if (path[0] != 0) _ = openItemLocation(&path);
 				} else {
 					if (confirmEnd(hwnd, &name, pid, false)) {
-						_ = process.terminateProcess(pid);
+						const err = process.terminateProcess(pid);
 						listview.doRefresh();
+						reportFailure(hwnd, err, L("The task could not be ended."));
 					}
 				}
 			}
@@ -410,7 +429,7 @@ fn handleCommand(hwnd: win32.HWND, wp: win32.WPARAM) win32.LRESULT {
 				if (path[0] != 0) _ = openItemLocation(&path);
 			} else if (id == resource.ID_CTX_END_TASK) {
 				if (confirmEnd(hwnd, &name, pid, false)) {
-					_ = process.terminateProcess(pid);
+					const err = process.terminateProcess(pid);
 					listview.doRefresh();
 					const count: i32 = @intCast(win32.SendMessageW(state.hwnd_list, win32.LVM_GETITEMCOUNT, 0, 0));
 					var pid_still_present = false;
@@ -425,6 +444,7 @@ fn handleCommand(hwnd: win32.HWND, wp: win32.WPARAM) win32.LRESULT {
 						listview.selectItem(new_sel);
 						_ = win32.SendMessageW(state.hwnd_list, win32.LVM_ENSUREVISIBLE, @intCast(new_sel), 0);
 					}
+					reportFailure(hwnd, err, L("The task could not be ended."));
 				}
 			}
 		}
@@ -437,8 +457,9 @@ fn handleCommand(hwnd: win32.HWND, wp: win32.WPARAM) win32.LRESULT {
 			treeview.getSelectedName(&name, 260);
 			const pid = treeview.getSelectedPid();
 			if (confirmEnd(hwnd, &name, pid, true)) {
-				treeview.terminateFromItem(sel);
+				const err = treeview.terminateFromItem(sel);
 				listview.doRefresh();
+				reportFailure(hwnd, err, L("Some processes in the tree could not be ended."));
 			}
 		}
 		return 0;
@@ -456,10 +477,10 @@ fn handleCommand(hwnd: win32.HWND, wp: win32.WPARAM) win32.LRESULT {
 		return 0;
 	}
 	if (id >= ID_CTX_PRIORITY_BASE and id < ID_CTX_PRIORITY_BASE + PRIORITY_CLASS_COUNT) {
-		const pid = getSelectedPid();
-		if (pid != 0) {
-			_ = process.setProcessPriority(pid, PRIORITY_CLASSES[id - ID_CTX_PRIORITY_BASE].cls);
+		if (getSelectedPid()) |pid| {
+			const err = process.setProcessPriority(pid, PRIORITY_CLASSES[id - ID_CTX_PRIORITY_BASE].cls);
 			listview.doRefresh();
+			reportFailure(hwnd, err, L("The priority could not be changed."));
 		}
 		return 0;
 	}

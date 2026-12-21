@@ -189,20 +189,25 @@ pub fn populate(entries: [*]pt.ProcessEntry, count: i32) f64 {
 	return total;
 }
 
-// Terminates children bottom-up so parents outlive their children as briefly as possible
-pub fn terminateFromItem(item: win32.HTREEITEM) void {
-	if (item == null) return;
+// Terminates children bottom-up so parents outlive their children as briefly as
+// possible. Returns the first error, or 0. A process that has already gone is not
+// one: children often exit by themselves once the tree starts coming down.
+pub fn terminateFromItem(item: win32.HTREEITEM) win32.DWORD {
+	if (item == null) return 0;
+	var first_err: win32.DWORD = 0;
 	var child = tvGetChild(item);
 	while (child != null) {
 		const next = tvGetSibling(child);
-		terminateFromItem(child);
+		const err = terminateFromItem(child);
+		if (first_err == 0) first_err = err;
 		child = next;
 	}
 	var tvi: win32.TVITEMW = std.mem.zeroes(win32.TVITEMW);
 	tvi.mask = win32.TVIF_PARAM;
 	tvi.hItem = item;
 	tvGetItem(&tvi);
-	_ = process.terminateProcess(@intCast(tvi.lParam));
+	const err = process.terminateProcess(@intCast(tvi.lParam));
+	return if (first_err == 0 and err != win32.ERROR_INVALID_PARAMETER) err else first_err;
 }
 
 pub fn keyProc(hwnd: win32.HWND, msg: win32.UINT, wp: win32.WPARAM, lp: win32.LPARAM, id: win32.UINT_PTR, data: win32.DWORD_PTR) callconv(.c) win32.LRESULT {

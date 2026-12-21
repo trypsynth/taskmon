@@ -689,6 +689,7 @@ pub extern "kernel32" fn CreateMutexW(lpMutexAttributes: ?*anyopaque, bInitialOw
 pub extern "kernel32" fn GetLastError() callconv(.c) DWORD;
 pub extern "kernel32" fn SetLastError(dwErrCode: DWORD) callconv(.c) void;
 pub extern "kernel32" fn GetProcessTimes(hProcess: HANDLE, lpCreationTime: *FILETIME, lpExitTime: *FILETIME, lpKernelTime: *FILETIME, lpUserTime: *FILETIME) callconv(.c) BOOL;
+pub extern "ntdll" fn RtlNtStatusToDosError(Status: i32) callconv(.c) DWORD;
 pub const ERROR_INVALID_PARAMETER: DWORD = 87;
 pub const ERROR_ALREADY_EXISTS: DWORD = 183;
 
